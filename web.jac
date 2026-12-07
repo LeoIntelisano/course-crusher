@@ -42,6 +42,7 @@ import from courses.store {
     set_course_color,
     set_course_tags,
     set_task_done,
+    set_task_duration,
     unlink_event
 }
 import from planner.service {

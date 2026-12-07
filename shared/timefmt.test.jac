@@ -83,3 +83,24 @@ test "day, date and due labels" {
     assert due_label(datetime(2026, 10, 7, 23, 59, tzinfo=DETROIT), today) == "Wed 11:59 PM";
     assert due_label(datetime(2026, 10, 21, 23, 59, tzinfo=DETROIT), today) == "Oct 21 11:59 PM";
 }
+
+
+test "overdue planning requires a future target and preserves the deadline" {
+    now = datetime(2026, 12, 6, 12, tzinfo=timezone.utc);
+    with testraises(ValueError, `match="past due") {
+        planning_due("2026-12-05T23:59", "", DETROIT, now);
+    }
+    with testraises(ValueError, `match="future catch-up") {
+        planning_due("2026-12-05T23:59", "2026-12-06T06:00", DETROIT, now);
+    }
+    (original, target) = planning_due("2026-12-05T23:59", "2026-12-08T18:00", DETROIT, now);
+    assert original == datetime(2026, 12, 5, 23, 59, tzinfo=DETROIT);
+    assert target == datetime(2026, 12, 8, 18, tzinfo=DETROIT);
+    assert planning_due("", "", DETROIT, now) == (None, None);
+    with testraises(ValueError, `match="only needed") {
+        planning_due("2026-12-09T18:00", "2026-12-10T18:00", DETROIT, now);
+    }
+    with testraises(ValueError, `match="past due") {
+        planning_due(now.isoformat(), "", DETROIT, now);
+    }
+}

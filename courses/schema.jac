@@ -44,6 +44,7 @@ node Assignment {
     has description: str = "";
     has due_at: str = "";
     has created_at: str = "";
+    has catch_up_at: str = "";
 }
 
 """One subtask in the plan. `not_before` is set by Reschedule and Not today.

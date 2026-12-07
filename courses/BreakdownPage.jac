@@ -57,6 +57,7 @@ def:pub BreakdownPage -> JsxElement {
     has restored: bool = False;
     has title: str = "";
     has due_at: str = "";
+    has catch_up_at: str = "";
     has description: str = "";
     has rows: list[DraftRow] = [];
     has source: str = "";
@@ -91,6 +92,7 @@ def:pub BreakdownPage -> JsxElement {
                 title = sample.title;
                 description = sample.description;
                 due_at = sample.due_at;
+                catch_up_at = "";
                 rows = [];
                 source = "";
                 preview = None;
@@ -126,7 +128,7 @@ def:pub BreakdownPage -> JsxElement {
     }
 
     def currentDraft -> BreakdownDraft {
-        return BreakdownDraft(course_id=course_id, title=title, due_at=due_at, description=description, source=source, rows=rows);
+        return BreakdownDraft(course_id=course_id, title=title, due_at=due_at, catch_up_at=catch_up_at, description=description, source=source, rows=rows);
     }
 
     def restoreDraft -> None;
@@ -177,9 +179,17 @@ def:pub BreakdownPage -> JsxElement {
     }
 
     # Declared before the mount effect so the first render can't overwrite the kept draft.
-    can with (course_id, title, due_at, description, source, rows) entry {
+    can with (course_id, title, due_at, catch_up_at, description, source, rows) entry {
         if restored {
             ctx.keepBreakdownDraft(currentDraft());
+        }
+    }
+
+    can with (due_at, catch_up_at) entry {
+        if restored {
+            preview = None;
+            reviewing = False;
+            refreshFit(rows);
         }
     }
 
@@ -268,8 +278,13 @@ def:pub BreakdownPage -> JsxElement {
                         </div>
                         <div>
                             <label className={LABEL} htmlFor="bd-due">Due</label>
-                            <input id="bd-due" type="datetime-local" className={FIELD} value={due_at} onChange={lambda (e: ChangeEvent) { due_at = e.target.value; }} />
+                            <input id="bd-due" type="datetime-local" className={FIELD} value={due_at} onChange={lambda (e: ChangeEvent) { due_at = e.target.value; catch_up_at = ""; }} />
                         </div>
+                    </div>
+                    <div>
+                        <label className={LABEL} htmlFor="bd-catch-up">Catch-up target (overdue work only)</label>
+                        <input id="bd-catch-up" type="datetime-local" className={FIELD} value={catch_up_at} onChange={lambda (e: ChangeEvent) { catch_up_at = e.target.value; }} />
+                        <p className={HINT}>If the deadline has passed, choose a future target before scheduling. Your original due date stays unchanged.</p>
                     </div>
                     <div>
                         <label className={LABEL} htmlFor="assignment-input">Assignment description</label>

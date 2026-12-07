@@ -165,3 +165,17 @@ impl CoursesPage.unlinkEvent(title: str) -> None {
     await apply(result);
     busy = False;
 }
+
+impl CoursesPage.saveDuration(task_id: str, minutes: int) -> None {
+    busy = True;
+    result: CourseResult | None = None;
+    try {
+        result = await set_task_duration(task_id, minutes);
+    } except Exception as err {
+        failure = error_message(err);
+        busy = False;
+        return;
+    }
+    await apply(result);
+    busy = False;
+}

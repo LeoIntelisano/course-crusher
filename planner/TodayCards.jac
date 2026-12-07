@@ -37,7 +37,8 @@ def:pub UpNextCard(
     onSkip: Callable[[], None]
 ) -> JsxElement {
     course = item.course_code + " · " + item.assignment_title;
-    due = f"  ·  due {item.due_label}" if item.due_label else "";
+    deadline_kind = "catch-up target" if item.catch_up else "due";
+    due = f"  ·  {deadline_kind} {item.due_label}" if item.due_label else "";
     <section className={CARD + " border-line-strong px-4 py-4 shadow-[0_1px_2px_rgba(18,21,26,.05)] desk:px-5 desk:py-[18px]"} aria-labelledby="upnext">
         <div className="flex items-center gap-2 text-[10.5px] font-[650] uppercase tracking-[.09em] text-muted">
             <span id="upnext">Up next</span>
@@ -232,7 +233,7 @@ def:pub UnplacedCard(items: list[PlanItem]) -> JsxElement {
                 <li key={item.task_id} className="flex flex-wrap items-center gap-2 py-2 text-[12.5px]">
                     <span className="font-semibold">{item.title}</span>
                     <span className="text-muted">{f"{item.course_code} · {item.minutes} min"}</span>
-                    {item.due_label and <span className="ml-auto text-danger">{f"due {item.due_label}"}</span>}
+                    {item.due_label and <span className="ml-auto text-danger">{("catch-up target " if item.catch_up else "due ") + item.due_label}</span>}
                 </li>
             }}
         </ul>

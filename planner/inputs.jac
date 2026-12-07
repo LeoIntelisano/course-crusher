@@ -46,6 +46,7 @@ obj TaskInfo {
     has assignment_id: str;
     has assignment_title: str;
     has due: datetime | None = None;
+    has catch_up: bool = False;
 }
 
 """A weekly class meeting, ready to expand into dated events."""
@@ -174,7 +175,7 @@ def plan_task(assignment: Assignment, task: Task) -> PlanTask {
         minutes=task.estimated_duration,
         group_id=jid(assignment),
         order=task.order,
-        due=stored_moment(assignment.due_at),
+        due=stored_moment(assignment.catch_up_at or assignment.due_at),
         not_before=stored_moment(task.not_before),
         fixed_start=stored_moment(task.approved_start)
     );
@@ -189,7 +190,8 @@ def task_info(course: Course, assignment: Assignment, task: Task) -> TaskInfo {
         course_code=course.code,
         assignment_id=jid(assignment),
         assignment_title=assignment.title,
-        due=stored_moment(assignment.due_at)
+        due=stored_moment(assignment.catch_up_at or assignment.due_at),
+        catch_up=bool(assignment.catch_up_at)
     );
 }
 
@@ -251,7 +253,7 @@ def load_inputs(
     steps = open_steps(courses);
     meetings = [meeting_spec(course, m) for course in courses for m in meetings_of(course)];
     groups = [
-        PlanGroup(group_id=jid(a), label=f"{c.code} {a.title}", due=stored_moment(a.due_at))
+        PlanGroup(group_id=jid(a), label=f"{c.code} {a.title}", due=stored_moment(a.catch_up_at or a.due_at))
         for c in courses
         for a in assignments_of(c)
     ];

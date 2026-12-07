@@ -21,7 +21,7 @@ import from scheduling.planner {
     placement_for,
     plan_tasks
 }
-import from shared.timefmt { parse_due, parse_zone }
+import from shared.timefmt { parse_due, parse_zone, planning_due }
 
 glob RESCHEDULE_FALLBACK_HOURS: int = 1;
 glob MAX_CLOSE_OUT: int = 50;
@@ -82,14 +82,14 @@ def proposed_tasks(drafts: list[SubtaskDraft], due: datetime | None, starts: lis
 }
 
 """Where the proposed subtasks would land if added now, with the agent's checks."""
-def:protect preview_fit(title: str, due_at: str, subtasks: list[SubtaskDraft], manual_starts: list[str] | None = None) -> FitResult {
+def:protect preview_fit(title: str, due_at: str, subtasks: list[SubtaskDraft], manual_starts: list[str] | None = None, catch_up_at: str = "") -> FitResult {
     now = utc_now();
     if not isinstance(manual_starts, list) {
         manual_starts = [];
     }
     zone = parse_zone(ensure_profile().timezone);
     try {
-        due = parse_due(due_at, zone, now) if due_at.strip() else None;
+        (_, due) = planning_due(due_at, catch_up_at, zone, now);
         drafts = clean_drafts(subtasks);
         starts: list[datetime | None] = [];
         for (position, draft) in enumerate(drafts) {

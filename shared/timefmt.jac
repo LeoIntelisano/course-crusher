@@ -127,3 +127,22 @@ def due_label(due: datetime, today: date) -> str {
     when = due.strftime("%a") if 0 <= days < 7 else f"{due.strftime('%b')} {due.day}";
     return f"{when} {clock_label(due)}";
 }
+
+"""Keep the real deadline while requiring consent to plan overdue work."""
+def planning_due(due_at: str, catch_up_at: str, zone: tzinfo, now: datetime) -> tuple[datetime | None, datetime | None] {
+    due = parse_due(due_at, zone, now) if due_at.strip() else None;
+    if catch_up_at.strip() {
+        if due is None or due > now {
+            raise ValueError("A catch-up target is only needed for an overdue assignment.");
+        }
+        target = parse_due(catch_up_at, zone, now);
+        if target <= now {
+            raise ValueError("Choose a future catch-up target.");
+        }
+        return (due, target);
+    }
+    if due is not None and due <= now {
+        raise ValueError("This assignment is past due. Choose a future catch-up target before scheduling. The original deadline will be kept.");
+    }
+    return (due, due);
+}

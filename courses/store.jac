@@ -35,6 +35,7 @@ import from shared.timefmt {
     due_label,
     parse_clock,
     parse_due,
+    planning_due,
     parse_zone,
     range_label,
     stored_moment
@@ -92,6 +93,8 @@ obj AssignmentView {
     has tasks: list[TaskView];
     has open_minutes: int;
     has done_count: int;
+    has catch_up_at: str = "";
+    has catch_up_label: str = "";
 }
 
 obj CourseView {
@@ -163,6 +166,7 @@ def task_view(task: Task) -> TaskView {
 def assignment_view(assignment: Assignment) -> AssignmentView {
     tasks = steps_of(assignment);
     due = stored_moment(assignment.due_at);
+    target = stored_moment(assignment.catch_up_at);
     zone = parse_zone(ensure_profile().timezone);
     today = datetime.now(zone).date();
     return AssignmentView(
@@ -173,7 +177,9 @@ def assignment_view(assignment: Assignment) -> AssignmentView {
         due_label=due_label(due.astimezone(zone), today) if due is not None else "",
         tasks=[task_view(t) for t in tasks],
         open_minutes=sum([t.estimated_duration for t in tasks if not t.done]),
-        done_count=len([t for t in tasks if t.done])
+        done_count=len([t for t in tasks if t.done]),
+        catch_up_at=assignment.catch_up_at,
+        catch_up_label=due_label(target.astimezone(zone), today) if target is not None else ""
     );
 }
 
@@ -412,7 +418,8 @@ def:protect add_assignment(
     description: str,
     due_at: str,
     subtasks: list[SubtaskDraft],
-    approved_starts: list[str] = []
+    approved_starts: list[str] = [],
+    catch_up_at: str = ""
 ) -> CourseResult {
     course = find_course(course_id);
     if course is None {
@@ -424,7 +431,7 @@ def:protect add_assignment(
         if len(description) > MAX_DESCRIPTION_LENGTH {
             raise ValueError("The description is too long to save.");
         }
-        due = parse_due(due_at, zone, datetime.now(timezone.utc)) if due_at.strip() else None;
+        (due, target) = planning_due(due_at, catch_up_at, zone, datetime.now(timezone.utc));
         drafts = clean_drafts(subtasks);
     } except ValueError as err {
         return failed(str(err));
@@ -437,7 +444,8 @@ def:protect add_assignment(
         title=clean_title,
         description=description.strip(),
         due_at=due.isoformat() if due is not None else "",
-        created_at=datetime.now(timezone.utc).isoformat()
+        created_at=datetime.now(timezone.utc).isoformat(),
+        catch_up_at=target.isoformat() if target is not None and target != due else ""
     );
     for (position, draft) in enumerate(drafts, start=1) {
         assignment +>:Step():+> Task(
@@ -485,5 +493,18 @@ def:protect set_task_done(task_id: str, done: bool) -> CourseResult {
     }
     task.done = done;
     task.completed_at = datetime.now(timezone.utc).isoformat() if done else "";
+    return ok_courses();
+}
+
+"""Update a saved estimate; planner views recalculate from stored tasks."""
+def:protect set_task_duration(task_id: str, minutes: int) -> CourseResult {
+    task = find_task(task_id);
+    if task is None {
+        return failed("That subtask no longer exists.");
+    }
+    if not 1 <= minutes <= MAX_SUBTASK_MINUTES {
+        return failed(f"Choose 1 to {MAX_SUBTASK_MINUTES} minutes.");
+    }
+    task.estimated_duration = minutes;
     return ok_courses();
 }

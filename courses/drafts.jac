@@ -24,6 +24,7 @@ obj BreakdownDraft {
     has course_id: str = "";
     has title: str = "";
     has due_at: str = "";
+    has catch_up_at: str = "";
     has description: str = "";
     has source: str = "";
     has rows: list[DraftRow] = [];
@@ -31,7 +32,7 @@ obj BreakdownDraft {
 
 """Nothing typed and no breakdown yet. The course alone doesn't count: it's picked by default."""
 def is_blank(draft: BreakdownDraft) -> bool {
-    typed = draft.title.strip() + draft.due_at.strip() + draft.description.strip() + draft.source.strip();
+    typed = draft.title.strip() + draft.due_at.strip() + draft.description.strip() + draft.source.strip() + draft.catch_up_at.strip();
     return not typed and len(draft.rows) == 0;
 }
 

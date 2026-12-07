@@ -3,17 +3,50 @@
 import from .store { AssignmentView, CourseView, MeetingView, TaskView }
 import from ..shared.format { format_minutes }
 import from .colors { PALETTE }
-import from ..shared.styles { BUTTON_DANGER, BUTTON_SMALL, CARD, COURSE_DOT, COURSE_SWATCH }
-import from ..shared.ui { CardHeader, TierChip }
+import from ..shared.styles { BUTTON_DANGER, BUTTON_SMALL, CARD, COURSE_DOT, COURSE_SWATCH, FIELD_INLINE }
+import from ..shared.ui { CardHeader, TierChip, Notice }
 
 glob CHECK_ON: str = "grid h-[17px] w-[17px] flex-none place-items-center rounded-[5px] border-[1.5px] border-ink bg-ink text-[10px] text-white cursor-pointer";
 glob CHECK_OFF: str = "grid h-[17px] w-[17px] flex-none place-items-center rounded-[5px] border-[1.5px] border-line-strong bg-surface text-[10px] text-white cursor-pointer";
 
-def:pub TaskLine(task: TaskView, busy: bool, onToggle: Callable[[str, bool], None]) -> JsxElement {
+def:pub TaskLine(task: TaskView, busy: bool, onToggle: Callable[[str, bool], None], onSetDuration: Callable[[str, int], None]) -> JsxElement {
+    has editing: bool = False;
+    has minutes: str = "";
+    has error: str = "";
+
+    def startEdit {
+        minutes = str(task.estimated_duration);
+        error = "";
+        editing = True;
+    }
+
+    def saveMinutes(e: FormEvent) {
+        e.preventDefault();
+        if not minutes.isdigit() {
+            error = "Enter a whole number from 1 to 480.";
+            return;
+        }
+        value = int(minutes);
+        if not 1 <= value <= 480 {
+            error = "Choose 1 to 480 minutes.";
+            return;
+        }
+        error = "";
+        if value == task.estimated_duration {
+            editing = False;
+        } else {
+            onSetDuration(task.id, value);
+        }
+    }
+
+    can with (task.estimated_duration) entry {
+        editing = False;
+    }
+
     def handle(e: MouseEvent) {
         onToggle(task.id, not task.done);
     }
-    <li className="flex items-center gap-2.5 py-1.5 text-[12.5px]">
+    <li className="flex flex-wrap items-center gap-2.5 py-1.5 text-[12.5px]">
         <button
             type="button"
             role="checkbox"
@@ -27,7 +60,17 @@ def:pub TaskLine(task: TaskView, busy: bool, onToggle: Callable[[str, bool], Non
         </button>
         <span className={"min-w-0 flex-1 " + ("text-faint line-through" if task.done else "")}>{task.title}</span>
         <TierChip tier={task.tier} />
-        <span className="w-[52px] text-right tabular-nums text-muted">{f"{task.estimated_duration} min"}</span>
+        {if editing {
+            <form className="flex basis-full flex-wrap items-center gap-2" aria-label={f"Edit duration for {task.title}"} onSubmit={saveMinutes} noValidate={True}>
+                <label className="text-muted" htmlFor={"minutes-" + task.id}>Minutes</label>
+                <input id={"minutes-" + task.id} type="number" min="1" max="480" step="1" className={FIELD_INLINE + " w-[100px]"} value={minutes} disabled={busy} onChange={lambda (e: ChangeEvent) { minutes = e.target.value; error = ""; }} />
+                <button type="submit" className={BUTTON_SMALL} disabled={busy}>{"Saving..." if busy else "Save duration"}</button>
+                <button type="button" className={BUTTON_SMALL} disabled={busy} onClick={lambda { editing = False; error = ""; }}>Cancel</button>
+                <Notice tone="error" message={error} />
+            </form>
+        } else {
+            <button type="button" className={BUTTON_SMALL + " tabular-nums"} disabled={busy} aria-label={f"Edit duration for {task.title}"} onClick={startEdit}>{f"{task.estimated_duration} min · Edit"}</button>
+        }}
     </li>
 }
 
@@ -35,7 +78,8 @@ def:pub AssignmentBlock(
     assignment: AssignmentView,
     busy: bool,
     onToggle: Callable[[str, bool], None],
-    onRemove: Callable[[str], None]
+    onRemove: Callable[[str], None],
+    onSetDuration: Callable[[str, int], None]
 ) -> JsxElement {
     def handle_remove(e: MouseEvent) {
         onRemove(assignment.id);
@@ -45,12 +89,13 @@ def:pub AssignmentBlock(
         <div className="flex flex-wrap items-center gap-2">
             <span className="text-[13.5px] font-semibold">{assignment.title}</span>
             {assignment.due_label and <span className="text-[12px] text-muted">{f"due {assignment.due_label}"}</span>}
+            {assignment.catch_up_label and <span className="text-[12px] font-semibold text-brand">{f"Catch-up target: {assignment.catch_up_label}"}</span>}
             <span className="text-[12px] text-faint">{progress}</span>
             <button type="button" className={BUTTON_SMALL + " ml-auto"} disabled={busy} onClick={handle_remove} aria-label={f"Remove {assignment.title}"}>Remove</button>
         </div>
         <ul className="m-0 mt-1.5 list-none p-0">
             {for task in assignment.tasks {
-                <TaskLine key={task.id} task={task} busy={busy} onToggle={onToggle} />
+                <TaskLine key={task.id} task={task} busy={busy} onToggle={onToggle} onSetDuration={onSetDuration} />
             }}
         </ul>
     </div>
@@ -165,6 +210,7 @@ def:pub CourseCard(
     onRemoveMeeting: Callable[[str], None],
     onRemoveAssignment: Callable[[str], None],
     onToggleTask: Callable[[str, bool], None],
+    onSetDuration: Callable[[str, int], None],
     children: any = None
 ) -> JsxElement {
     heading = "course-" + course.id;
@@ -193,7 +239,7 @@ def:pub CourseCard(
                     <p className="m-0 py-2 text-[12.5px] text-muted">None yet. Break one down on the Breakdown screen.</p>
                 }}
                 {for assignment in course.assignments {
-                    <AssignmentBlock key={assignment.id} assignment={assignment} busy={busy} onToggle={onToggleTask} onRemove={onRemoveAssignment} />
+                    <AssignmentBlock key={assignment.id} assignment={assignment} busy={busy} onToggle={onToggleTask} onRemove={onRemoveAssignment} onSetDuration={onSetDuration} />
                 }}
             </div>
             <div className="mt-3 flex justify-end">

@@ -46,6 +46,7 @@ obj PlanItem {
     has start_label: str = "";
     has range_label: str = "";
     has due_label: str = "";
+    has catch_up: bool = False;
     has days_left: int = -1;
     has late: bool = False;
     has course_color: str = "";
@@ -138,6 +139,7 @@ def plan_item(info: TaskInfo, placement: Placement, rules: PlanRules, today: dat
         start_label=clock_label(start),
         range_label=range_label(start, end),
         due_label=due_label(info.due.astimezone(rules.zone), today) if info.due is not None else "",
+        catch_up=info.catch_up,
         days_left=days_left(info.due, rules, today),
         late=info.task_id in late,
         course_color=(colors or {}).get(info.course_code, ""),
@@ -154,6 +156,7 @@ def unplaced_item(info: TaskInfo, rules: PlanRules, today: date) -> PlanItem {
         course_code=info.course_code,
         assignment_title=info.assignment_title,
         due_label=due_label(info.due.astimezone(rules.zone), today) if info.due is not None else "",
+        catch_up=info.catch_up,
         days_left=days_left(info.due, rules, today)
     );
 }
@@ -170,6 +173,9 @@ def deadline_sentence(inputs: PlanningInputs, plan: Plan, chosen: Placement, tod
     info = inputs.info[chosen.task_id];
     if info.due is None {
         return "";
+    }
+    if info.catch_up {
+        return f"Your catch-up target is {due_label(info.due.astimezone(inputs.rules.zone), today)}; the original deadline is unchanged.";
     }
     later = [
         inputs.info[p.task_id] for p in plan.placements

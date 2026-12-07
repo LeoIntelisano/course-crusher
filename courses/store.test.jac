@@ -1,3 +1,4 @@
+import from datetime { datetime, timedelta, timezone }
 import from jaclang.testing.testing { JacTestClient }
 import from shared.api_testing { call, sign_up, signed_in_client }
 
@@ -11,12 +12,12 @@ def create_course(client: JacTestClient, code: str, name: str = "") -> dict[str,
     return [c for c in result["courses"] if c["code"] == code.upper()][0];
 }
 
-def create_assignment(client: JacTestClient, course_id: str, subtasks: list[dict[str, any]], due_at: str = "2026-10-21T23:59") -> dict[str, any] {
+def create_assignment(client: JacTestClient, course_id: str, subtasks: list[dict[str, any]], due_at: str | None = None) -> dict[str, any] {
     return call(client, "add_assignment", {
         "course_id": course_id,
         "title": "Project 2",
         "description": "Implement logistic regression from scratch.",
-        "due_at": due_at,
+        "due_at": due_at if due_at is not None else (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
         "subtasks": subtasks
     });
 }
@@ -128,7 +129,7 @@ test "an assignment saves its confirmed subtasks in order" {
         assert result["ok"], result["error"];
         saved = result["courses"][0];
         assignment = saved["assignments"][0];
-        assert assignment["due_at"] == "2026-10-21T23:59:00-04:00";
+        assert datetime.fromisoformat(assignment["due_at"]) > datetime.now(timezone.utc);
         assert [(t["order"], t["title"], t["tier"]) for t in assignment["tasks"]] == [
             (1, "Set up train.py", "Deep Work"), (2, "Run the ablation", "Shallow Work"), (3, "Submit to Canvas", "Low Energy")
         ];
@@ -352,4 +353,57 @@ test "clean_starts pads, trims and normalizes" {
     assert clean_starts([], 2) == ["", ""];
     assert clean_starts([" 2026-10-20T11:00:00-04:00 ", "2026-10-20T11:00:00"], 2) == ["2026-10-20T11:00:00-04:00", ""];
     assert clean_starts(["2026-10-20T11:00:00+00:00", "2026-10-21T11:00:00+00:00"], 1) == ["2026-10-20T11:00:00+00:00"];
+}
+
+
+test "overdue assignments need consent and retain the original deadline" {
+    client = signed_in_client();
+    try {
+        call(client, "setup_account", {"display_name": "Deadline test", "timezone": "UTC"});
+        course = create_course(client, "TEST 101");
+        now = datetime.now(timezone.utc);
+        old_due = (now - timedelta(days=1)).isoformat();
+        target = (now + timedelta(days=3)).isoformat();
+        payload = {"course_id": course["id"], "title": "Late report", "description": "Finish report", "due_at": old_due, "subtasks": [subtask_draft("Submit report", "Low Energy", 15)]};
+        rejected = call(client, "add_assignment", payload);
+        assert not rejected["ok"] and "past due" in rejected["error"];
+        assert call(client, "list_courses")[0]["assignments"] == [];
+        preview = call(client, "preview_fit", {"title": "Late report", "due_at": old_due, "subtasks": payload["subtasks"]});
+        assert not preview["ok"] and "past due" in preview["error"];
+        payload["catch_up_at"] = old_due;
+        assert not call(client, "add_assignment", payload)["ok"];
+        payload["catch_up_at"] = target;
+        preview = call(client, "preview_fit", {"title": "Late report", "due_at": old_due, "catch_up_at": target, "subtasks": payload["subtasks"]});
+        assert preview["ok"] and preview["preview"]["blocks"][0]["placed"];
+        assert call(client, "add_assignment", payload)["ok"];
+        saved = call(client, "list_courses")[0]["assignments"][0];
+        assert saved["due_at"] == old_due and saved["catch_up_at"] == target;
+        items = [item for day in call(client, "get_week")["days"] for item in day["items"]];
+        assert len(items) == 1 and items[0]["catch_up"];
+        assert datetime.fromisoformat(items[0]["end"]) <= datetime.fromisoformat(target);
+    } finally { client.close(); }
+}
+
+test "saved durations persist and update the planner without changing other task fields" {
+    client = signed_in_client("duration-owner@example.com");
+    try {
+        course = create_course(client, "TEST 101");
+        result = create_assignment(client, course["id"], [subtask_draft("Editable step", "Shallow Work", 60)]);
+        task = result["courses"][0]["assignments"][0]["tasks"][0];
+        changed = call(client, "set_task_duration", {"task_id": task["id"], "minutes": 25});
+        assert changed["ok"] and changed["courses"][0]["open_minutes"] == 25;
+        saved = call(client, "list_courses")[0]["assignments"][0]["tasks"][0];
+        assert saved["estimated_duration"] == 25;
+        assert saved["title"] == task["title"] and saved["tier"] == task["tier"] and saved["done"] == task["done"];
+        items = [item for day in call(client, "get_week")["days"] for item in day["items"] if item["task_id"] == task["id"]];
+        assert len(items) == 1 and items[0]["minutes"] == 25;
+        assert datetime.fromisoformat(items[0]["end"]) - datetime.fromisoformat(items[0]["start"]) == timedelta(minutes=25);
+        for minutes in [0, -1, 481] {
+            assert not call(client, "set_task_duration", {"task_id": task["id"], "minutes": minutes})["ok"];
+        }
+        assert call(client, "list_courses")[0]["assignments"][0]["tasks"][0]["estimated_duration"] == 25;
+        assert not call(client, "set_task_duration", {"task_id": "missing", "minutes": 30})["ok"];
+        sign_up(client, "duration-other@example.com");
+        assert not call(client, "set_task_duration", {"task_id": task["id"], "minutes": 30})["ok"];
+    } finally { client.close(); }
 }

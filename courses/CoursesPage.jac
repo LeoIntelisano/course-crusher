@@ -13,7 +13,8 @@ import from .store {
     remove_course,
     remove_meeting,
     set_course_tags,
-    set_task_done
+    set_task_done,
+    set_task_duration
 }
 import from ..shell.PlannerContext { usePlanner }
 import from ..shared.errors { error_message }
@@ -48,6 +49,7 @@ def:pub CoursesPage -> JsxElement {
     async def deleteMeeting(meeting_id: str) -> None;
     async def deleteAssignment(assignment_id: str) -> None;
     async def toggleTask(task_id: str, done: bool) -> None;
+    async def saveDuration(task_id: str, minutes: int) -> None;
     async def saveTags(course_id: str, tags: list[str]) -> None;
     async def saveColor(course_id: str, color: str) -> None;
     async def unlinkEvent(title: str) -> None;
@@ -147,6 +149,7 @@ def:pub CoursesPage -> JsxElement {
                 onRemoveMeeting={deleteMeeting}
                 onRemoveAssignment={deleteAssignment}
                 onToggleTask={toggleTask}
+                onSetDuration={saveDuration}
             >
                 {meeting_form}
             </CourseCard>

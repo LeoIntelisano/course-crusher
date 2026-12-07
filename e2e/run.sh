@@ -144,7 +144,7 @@ if [ "${CANVAS_SAMPLES:-0}" = "1" ]; then
   expect_text 'Paste the assignment description first.'
   browse eval "(() => { const s = document.querySelector('#canvas-sample'); s.value = '1001'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()" >/dev/null
   expect_text 'Sample loaded.'
-  [ "$(browse eval "document.querySelector('#bd-due').value")" = "2026-11-06T23:59" ] || fail "sample due date"
+  [ "$(browse eval "new Date(document.querySelector('#bd-due').value).getTime() > Date.now()")" = "true" ] || fail "sample due date"
   [ "$(browse eval "document.querySelector('#assignment-input').value.includes('<p>')")" = "false" ] || fail "raw HTML in preview"
   click_button 'Break down assignment'
   expect_text 'Agent breakdown — 5 subtasks, 3h 20m total'

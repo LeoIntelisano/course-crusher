@@ -6,6 +6,7 @@ impl BreakdownPage.restoreDraft -> None {
         course_id = kept.course_id;
         title = kept.title;
         due_at = kept.due_at;
+        catch_up_at = kept.catch_up_at;
         description = kept.description;
         source = kept.source;
         rows = kept.rows;
@@ -18,6 +19,7 @@ impl BreakdownPage.discardDraft -> None {
     fit_request = fit_request + 1;
     title = "";
     due_at = "";
+    catch_up_at = "";
     description = "";
     source = "";
     rows = [];
@@ -117,7 +119,7 @@ impl BreakdownPage.refreshFit(next_rows: list[DraftRow]) -> None {
     ];
     result: FitResult | None = None;
     try {
-        result = await preview_fit(default_title(title, source), due_at, drafts, manual_starts(next_rows));
+        result = await preview_fit(default_title(title, source), due_at, drafts, manual_starts(next_rows), catch_up_at);
     } except Exception as err {
         if request == fit_request {
             preview = None;
@@ -159,7 +161,7 @@ impl BreakdownPage.addToPlan -> None {
     result: CourseResult | None = None;
     try {
         result = await add_assignment(
-            course_id, default_title(title, source), source, due_at, drafts, approved_starts(preview)
+            course_id, default_title(title, source), source, due_at, drafts, approved_starts(preview), catch_up_at
         );
     } except Exception as err {
         failure = error_message(err);
@@ -180,6 +182,7 @@ impl BreakdownPage.addToPlan -> None {
     editing = False;
     title = "";
     due_at = "";
+    catch_up_at = "";
     description = "";
     source = "";
     courses = result.courses;
